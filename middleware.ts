@@ -12,10 +12,23 @@ export async function middleware(req: NextRequest) {
   const publicPaths = ["/login"];
   const { pathname } = req.nextUrl;
   const isPublic = publicPaths.some((path) => pathname.startsWith(path));
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const supabaseAnonKey =
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY;
+
+  // Avoid middleware crashes in deployments with missing/misnamed env vars.
+  if (!supabaseUrl || !supabaseAnonKey) {
+    if (isPublic) return res;
+    const redirectUrl = req.nextUrl.clone();
+    redirectUrl.pathname = "/login";
+    redirectUrl.searchParams.set("env", "missing");
+    return NextResponse.redirect(redirectUrl);
+  }
 
   const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY!,
+    supabaseUrl,
+    supabaseAnonKey,
     {
       cookies: {
         getAll() {
