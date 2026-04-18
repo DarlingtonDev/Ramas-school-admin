@@ -96,7 +96,7 @@ export function AddPaymentForm({ studentId }: AddPaymentFormProps) {
             name="amount"
             type="number"
             min="0"
-            step="100"
+            step="0.01"
             placeholder="Enter amount"
             required
             className="min-h-[44px]"

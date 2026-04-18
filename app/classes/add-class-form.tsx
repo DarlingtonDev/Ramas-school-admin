@@ -32,8 +32,9 @@ export function AddClassForm({ feeItems }: { feeItems: FeeItem[] }) {
     const formData = new FormData(e.currentTarget);
     const name = formData.get("name") as string;
     const school_fee = parseFloat(formData.get("school_fee") as string);
+    const uniform_fee = parseFloat((formData.get("uniform_fee") as string) || "0");
 
-    if (!name || isNaN(school_fee)) {
+    if (!name || isNaN(school_fee) || isNaN(uniform_fee)) {
       setError("Please fill in all required fields");
       setLoading(false);
       return;
@@ -52,6 +53,7 @@ export function AddClassForm({ feeItems }: { feeItems: FeeItem[] }) {
       .insert({
       name,
       school_fee,
+      uniform_fee,
       term_id: termId,
       })
       .select("id")
@@ -115,6 +117,19 @@ export function AddClassForm({ feeItems }: { feeItems: FeeItem[] }) {
             className="min-h-[44px]"
           />
         </Field>
+        <Field>
+          <FieldLabel htmlFor="uniform_fee">Uniform Fee (NGN)</FieldLabel>
+          <Input
+            id="uniform_fee"
+            name="uniform_fee"
+            type="number"
+            min="0"
+            step="0.01"
+            placeholder="e.g., 7500"
+            defaultValue="0"
+            className="min-h-[44px]"
+          />
+        </Field>
 
         <Field>
           <FieldLabel>Bills for this class</FieldLabel>
@@ -144,7 +159,8 @@ export function AddClassForm({ feeItems }: { feeItems: FeeItem[] }) {
                     {new Intl.NumberFormat("en-NG", {
                       style: "currency",
                       currency: "NGN",
-                      minimumFractionDigits: 0,
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
                     }).format(Number(item.amount || 0))}
                   </span>
                 </label>

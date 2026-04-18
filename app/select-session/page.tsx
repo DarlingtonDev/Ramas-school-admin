@@ -37,6 +37,7 @@ export default function SelectSessionPage() {
   const [sessions, setSessions] = useState<SessionWithTerms[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
+  const [continuing, setContinuing] = useState(false);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const [selectedTermId, setSelectedTermId] = useState<string | null>(null);
   const [newSessionLabel, setNewSessionLabel] = useState("");
@@ -355,7 +356,9 @@ export default function SelectSessionPage() {
     document.cookie = `ramas_active_session_id=${selectedSessionId}; path=/; max-age=${maxAge}`;
     document.cookie = `ramas_active_term_id=${selectedTermId}; path=/; max-age=${maxAge}`;
 
-    router.push("/");
+    setContinuing(true);
+    router.replace("/");
+    router.refresh();
   }
 
   const activeSession = sessions?.find((s) => s.id === selectedSessionId) || null;
@@ -535,9 +538,10 @@ export default function SelectSessionPage() {
               size="lg"
               className="min-h-[44px] px-6"
               onClick={handleContinue}
-              disabled={!selectedSessionId || !selectedTermId}
+              disabled={!selectedSessionId || !selectedTermId || continuing}
             >
-              Continue to dashboard
+              {continuing ? <Spinner className="mr-2" /> : null}
+              {continuing ? "Opening dashboard..." : "Continue to dashboard"}
             </Button>
           </div>
         </div>

@@ -42,7 +42,8 @@ export function QuickPaymentForm({ students }: QuickPaymentFormProps) {
     return new Intl.NumberFormat("en-NG", {
       style: "currency",
       currency: "NGN",
-      minimumFractionDigits: 0,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
     }).format(amount);
   };
 
@@ -194,7 +195,7 @@ export function QuickPaymentForm({ students }: QuickPaymentFormProps) {
             name="amount"
             type="number"
             min="0"
-            step="100"
+            step="0.01"
             placeholder="Enter amount"
             required
             className="min-h-[44px]"

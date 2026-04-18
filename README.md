@@ -1,66 +1,85 @@
-# Ramas Admin
+# The Ramas School Admin Platform
 
-School administration app for managing terms, students, classes, bills, calendar events, and payments.
+The Ramas School Admin Platform is the internal web application used to manage student records, academic sessions, billing, and payment operations for The Ramas Private School.
 
-## Stack
+## Overview
 
-- Next.js (App Router)
-- TypeScript
-- Tailwind CSS
-- Supabase (Auth, Postgres, Storage)
+This platform supports day-to-day school administration workflows, including:
 
-## Features
+- Secure administrator login
+- Session and term-based operations
+- Student registration and profile management
+- Class configuration and fee setup
+- Bill assignment (class bills and new intake rules)
+- Payment collection and balance tracking
+- Calendar planning for term activities
+- Invoice generation for students
 
-- Admin login with Supabase email/password auth
-- Session and term selection workflow
-- Term calendar with key events
-- Student registration with guardian profile fields
-- Global bill catalog + class-level bill assignment
-- Auto fee breakdown at registration
-- Payment recording and history table
-- Printable student invoice
+## Core Modules
 
-## Local setup
+### 1) Authentication and Access
 
-1. Install dependencies:
-   - `pnpm install`
-2. Create environment file:
-   - `.env.local`
-3. Add required keys:
-   - `NEXT_PUBLIC_SUPABASE_URL`
-   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-4. Run dev server:
-   - `pnpm dev`
+- Admin sign-in and sign-out
+- Protected routes for authorized use
+- Session-aware navigation
 
-## Database scripts
+### 2) Session and Term Management
 
-Run scripts in order from the `scripts/` folder based on your environment state:
+- Academic session creation
+- First, Second, and Third term setup
+- Active session/term selection for scoped operations
 
-- `001_create_tables.sql`
-- `002_term_tables.sql`
-- `003_billing_and_student_profile.sql`
-- `004_global_bills_and_class_links.sql`
-- `005_remove_other_expenses.sql`
+### 3) Student Management
 
-For existing projects, apply only the scripts that have not already been applied.
+- Student onboarding with complete profile details
+- Parent information capture
+- Student detail updates and record maintenance
+- Student billing and invoice view
 
-## Security notes
+### 4) Billing and Finance
 
-- Do **not** commit `.env.local` or any secret keys.
-- Keep Supabase service-role keys out of frontend code.
-- Rotate credentials immediately if any key is exposed.
-- Review SQL changes before running in production.
-- Use least privilege for database and storage policies.
+- Bill catalog management
+- Class-level bill assignment
+- New intake bill handling
+- Class-specific uniform fee support
+- Outstanding and collected finance tracking
 
-## Deployment checklist
+### 5) Payments
 
-- Confirm auth works and protected routes redirect correctly.
-- Confirm active term/session cookies are set and read correctly.
-- Verify bill totals and payment balances in a staging environment.
-- Recheck RLS and storage access policies before go-live.
+- Quick payment recording
+- Student payment history
+- Outstanding balance updates
 
-## Scripts
+### 6) Academic Calendar
 
-- `pnpm dev` - start development server
-- `pnpm build` - build for production
-- `pnpm start` - run production build
+- Term event planning (start dates, exams, breaks, holidays, end-of-term)
+
+## Environment Setup
+
+Create a `.env.local` file in the project root with:
+
+- `NEXT_PUBLIC_SUPABASE_URL`
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+
+## Database Setup
+
+Use the SQL scripts in the `scripts/` folder based on your environment:
+
+- New database setup:
+  - `000_full_schema.sql`
+- Existing database upgrades:
+  - Apply required incremental scripts up to current version
+  - Ensure production security script is applied:
+    - `007_harden_rls_for_production.sql`
+
+## Operational Notes
+
+- This platform is intended for authorized school administrative use.
+- Database access policies must remain properly configured for authenticated access.
+- Credentials and secrets must not be committed to version control.
+
+## Run Commands
+
+- `pnpm dev` - Run development server
+- `pnpm build` - Build for production
+- `pnpm start` - Run production build

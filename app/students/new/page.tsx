@@ -27,7 +27,7 @@ export default async function NewStudentPage() {
   return (
     <div className="min-h-screen bg-background">
       <Navigation />
-      <main className="max-w-2xl mx-auto px-4 py-6">
+      <main className="max-w-5xl mx-auto px-4 py-6">
         <div className="flex flex-col gap-6">
           {/* Back Button */}
           <Button variant="ghost" asChild className="w-fit -ml-2">

@@ -111,6 +111,7 @@ export function TermCalendar({ session, term, events }: { session: Session; term
 
   const [viewMonth, setViewMonth] = useState<Date>(initialView);
   const [submitting, setSubmitting] = useState(false);
+  const [deletingEventId, setDeletingEventId] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
 
@@ -511,6 +512,7 @@ export function TermCalendar({ session, term, events }: { session: Session; term
                                 onClick={() => {
                                   (async () => {
                                     setSubmitting(true);
+                                    setDeletingEventId(e.id);
                                     try {
                                       const supabase = createClient();
                                       const { error } = await supabase.from("term_events").delete().eq("id", e.id);
@@ -521,11 +523,13 @@ export function TermCalendar({ session, term, events }: { session: Session; term
                                       setFormError(err?.message ?? "Unable to delete event.");
                                     } finally {
                                       setSubmitting(false);
+                                      setDeletingEventId(null);
                                     }
                                   })();
                                 }}
+                                disabled={submitting}
                               >
-                                {submitting ? <Spinner className="mr-2" /> : null}
+                                {deletingEventId === e.id ? <Spinner className="mr-2" /> : null}
                                 Delete
                               </AlertDialogAction>
                             </AlertDialogFooter>
@@ -685,6 +689,7 @@ export function TermCalendar({ session, term, events }: { session: Session; term
                                 onClick={() => {
                                   (async () => {
                                     setSubmitting(true);
+                                    setDeletingEventId(e.id);
                                     try {
                                       const supabase = createClient();
                                       const { error } = await supabase.from("term_events").delete().eq("id", e.id);
@@ -697,10 +702,13 @@ export function TermCalendar({ session, term, events }: { session: Session; term
                                       setFormError(err?.message ?? "Unable to delete event.");
                                     } finally {
                                       setSubmitting(false);
+                                      setDeletingEventId(null);
                                     }
                                   })();
                                 }}
+                                disabled={submitting}
                               >
+                                {deletingEventId === e.id ? <Spinner className="mr-2" /> : null}
                                 Delete
                               </AlertDialogAction>
                             </AlertDialogFooter>

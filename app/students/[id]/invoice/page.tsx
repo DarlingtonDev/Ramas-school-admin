@@ -75,7 +75,8 @@ export default async function StudentInvoicePage({ params }: Props) {
                     {new Intl.NumberFormat("en-NG", {
                       style: "currency",
                       currency: "NGN",
-                      minimumFractionDigits: 0,
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
                     }).format(Number(b.amount || 0))}
                   </td>
                 </tr>
@@ -90,7 +91,8 @@ export default async function StudentInvoicePage({ params }: Props) {
                 {new Intl.NumberFormat("en-NG", {
                   style: "currency",
                   currency: "NGN",
-                  minimumFractionDigits: 0,
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
                 }).format(total)}
               </span>
             </div>
@@ -100,7 +102,8 @@ export default async function StudentInvoicePage({ params }: Props) {
                 {new Intl.NumberFormat("en-NG", {
                   style: "currency",
                   currency: "NGN",
-                  minimumFractionDigits: 0,
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
                 }).format(paid)}
               </span>
             </div>
@@ -110,7 +113,8 @@ export default async function StudentInvoicePage({ params }: Props) {
                 {new Intl.NumberFormat("en-NG", {
                   style: "currency",
                   currency: "NGN",
-                  minimumFractionDigits: 0,
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
                 }).format(student.outstanding_balance || 0)}
               </span>
             </div>

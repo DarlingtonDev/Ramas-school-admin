@@ -1,24 +1,23 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import { getSupabaseConfig } from "@/lib/supabase/config";
 
-export async function middleware(req: NextRequest) {
-  const res = NextResponse.next({
+export async function proxy(req: NextRequest) {
+  let res = NextResponse.next({
     request: {
       headers: req.headers,
     },
   });
 
-  // Public routes that do not require auth
   const publicPaths = ["/login"];
   const { pathname } = req.nextUrl;
   const isPublic = publicPaths.some((path) => pathname.startsWith(path));
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseAnonKey =
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY;
 
-  // Avoid middleware crashes in deployments with missing/misnamed env vars.
-  if (!supabaseUrl || !supabaseAnonKey) {
+  let supabaseUrl: string;
+  let supabaseAnonKey: string;
+  try {
+    ({ supabaseUrl, supabaseAnonKey } = getSupabaseConfig());
+  } catch {
     if (isPublic) return res;
     const redirectUrl = req.nextUrl.clone();
     redirectUrl.pathname = "/login";
@@ -26,26 +25,37 @@ export async function middleware(req: NextRequest) {
     return NextResponse.redirect(redirectUrl);
   }
 
-  const supabase = createServerClient(
-    supabaseUrl,
-    supabaseAnonKey,
-    {
-      cookies: {
-        getAll() {
-          return req.cookies.getAll();
-        },
-        setAll(cookiesToSet) {
-          cookiesToSet.forEach(({ name, value, options }) =>
-            res.cookies.set(name, value, options),
-          );
-        },
+  const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
+    cookies: {
+      getAll() {
+        return req.cookies.getAll();
+      },
+      setAll(cookiesToSet) {
+        cookiesToSet.forEach(({ name, value }) => req.cookies.set(name, value));
+        res = NextResponse.next({
+          request: {
+            headers: req.headers,
+          },
+        });
+        cookiesToSet.forEach(({ name, value, options }) =>
+          res.cookies.set(name, value, options),
+        );
       },
     },
-  );
+  });
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  let user = null;
+  try {
+    const authResult = await supabase.auth.getUser();
+    user = authResult.data.user;
+  } catch {
+    if (!isPublic) {
+      const redirectUrl = req.nextUrl.clone();
+      redirectUrl.pathname = "/login";
+      redirectUrl.searchParams.set("auth", "unreachable");
+      return NextResponse.redirect(redirectUrl);
+    }
+  }
 
   if (!user && !isPublic) {
     const redirectUrl = req.nextUrl.clone();
@@ -67,4 +77,3 @@ export async function middleware(req: NextRequest) {
 export const config = {
   matcher: ["/((?!_next/static|_next/image|favicon.ico|ramas.jpeg).*)"],
 };
-

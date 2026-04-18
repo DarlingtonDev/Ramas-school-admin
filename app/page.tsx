@@ -27,8 +27,7 @@ async function getDashboardStats(termId: string, sessionId: string) {
       .from("payments")
       .select("amount")
       .eq("term_id", termId)
-      .order("created_at", { ascending: false })
-      .limit(30),
+      .order("created_at", { ascending: false }),
     supabase
       .from("terms")
       .select("id, term_number")
@@ -43,10 +42,7 @@ async function getDashboardStats(termId: string, sessionId: string) {
     (sum, s) => sum + (s.outstanding_balance || 0),
     0,
   );
-  const totalCollected = students.reduce(
-    (sum, s) => sum + (s.total_fee || 0),
-    0,
-  );
+  const totalCollected = paymentsResult.data?.reduce((sum, p) => sum + Number(p.amount || 0), 0) || 0;
   const totalClasses = classesResult.data?.length || 0;
   const recentPayments =
     paymentsResult.data?.reduce((sum, p) => sum + p.amount, 0) || 0;
@@ -107,7 +103,8 @@ export default async function DashboardPage() {
     return new Intl.NumberFormat("en-NG", {
       style: "currency",
       currency: "NGN",
-      minimumFractionDigits: 0,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
     }).format(amount);
   };
 

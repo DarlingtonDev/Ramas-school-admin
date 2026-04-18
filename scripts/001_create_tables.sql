@@ -2,7 +2,7 @@
 CREATE TABLE IF NOT EXISTS classes (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   name TEXT NOT NULL UNIQUE,
-  school_fee INTEGER NOT NULL DEFAULT 0,
+  school_fee NUMERIC(12, 2) NOT NULL DEFAULT 0,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
@@ -14,8 +14,8 @@ CREATE TABLE IF NOT EXISTS students (
   class_id UUID REFERENCES classes(id) ON DELETE SET NULL,
   image_url TEXT,
   student_type TEXT NOT NULL CHECK (student_type IN ('new_intake', 'returning')),
-  total_fee TYPE NUMERIC(12, 2) NOT NULL DEFAULT 0,
-  outstanding_balance TYPE NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  total_fee NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  outstanding_balance NUMERIC(12, 2) NOT NULL DEFAULT 0,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS students (
 CREATE TABLE IF NOT EXISTS payments (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   student_id UUID NOT NULL REFERENCES students(id) ON DELETE CASCADE,
-  amount TYPE NUMERIC(12, 2) NOT NULL,
+  amount NUMERIC(12, 2) NOT NULL,
   payment_date TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
   notes TEXT,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()

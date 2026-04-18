@@ -25,6 +25,7 @@ export function BillCatalogManager({ bills }: { bills: FeeItem[] }) {
   const [amount, setAmount] = useState("");
   const [newIntakeOnly, setNewIntakeOnly] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function handleAdd(e: React.FormEvent<HTMLFormElement>) {
@@ -60,10 +61,16 @@ export function BillCatalogManager({ bills }: { bills: FeeItem[] }) {
   }
 
   async function handleDelete(id: string) {
-    const supabase = createClient();
-    const { error: deleteError } = await supabase.from("fee_items").delete().eq("id", id);
-    if (deleteError) return setError(deleteError.message);
-    router.refresh();
+    setError(null);
+    setDeletingId(id);
+    try {
+      const supabase = createClient();
+      const { error: deleteError } = await supabase.from("fee_items").delete().eq("id", id);
+      if (deleteError) return setError(deleteError.message);
+      router.refresh();
+    } finally {
+      setDeletingId(null);
+    }
   }
 
   return (
@@ -140,13 +147,21 @@ export function BillCatalogManager({ bills }: { bills: FeeItem[] }) {
                     {new Intl.NumberFormat("en-NG", {
                       style: "currency",
                       currency: "NGN",
-                      minimumFractionDigits: 0,
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
                     }).format(bill.amount)}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
                   {bill.is_new_intake_only ? <Badge>New Intake Only</Badge> : <Badge variant="secondary">General</Badge>}
-                  <Button type="button" variant="ghost" size="sm" onClick={() => handleDelete(bill.id)}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => handleDelete(bill.id)}
+                    disabled={loading || deletingId === bill.id}
+                  >
+                    {deletingId === bill.id ? <Spinner className="mr-2" /> : null}
                     Remove
                   </Button>
                 </div>

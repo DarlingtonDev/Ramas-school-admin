@@ -19,6 +19,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { Card, CardContent } from "@/components/ui/card";
 import { Upload, User } from "lucide-react";
+
 interface RegisterStudentFormProps {
   classes: Class[];
 }
@@ -30,10 +31,10 @@ export function RegisterStudentForm({ classes }: RegisterStudentFormProps) {
   const [isNewIntake, setIsNewIntake] = useState(true);
   const [hasDisability, setHasDisability] = useState<"yes" | "no">("no");
   const [selectedClassId, setSelectedClassId] = useState<string>("");
+  const [requiresUniform, setRequiresUniform] = useState(false);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [imageFile, setImageFile] = useState<File | null>(null);
-  const [guardianPreview, setGuardianPreview] = useState<string | null>(null);
-  const [guardianPassportFile, setGuardianPassportFile] = useState<File | null>(null);
+  const [dateOfBirthValue, setDateOfBirthValue] = useState<string>("");
   const [classBills, setClassBills] = useState<
     Array<{ id: string; name: string; amount: number; isNewIntakeOnly: boolean }>
   >([]);
@@ -45,7 +46,8 @@ export function RegisterStudentForm({ classes }: RegisterStudentFormProps) {
     return new Intl.NumberFormat("en-NG", {
       style: "currency",
       currency: "NGN",
-      minimumFractionDigits: 0,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
     }).format(amount);
   };
 
@@ -69,44 +71,70 @@ export function RegisterStudentForm({ classes }: RegisterStudentFormProps) {
     }
   }
 
-  function handleGuardianPassportChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (file) {
-      setGuardianPassportFile(file);
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setGuardianPreview(reader.result as string);
-      };
-      reader.readAsDataURL(file);
-    }
+  function calculateAgeFromDob(dob: string): number | null {
+    if (!dob) return null;
+    const birth = new Date(dob);
+    if (Number.isNaN(birth.getTime())) return null;
+    const today = new Date();
+    let age = today.getFullYear() - birth.getFullYear();
+    const hasNotHadBirthdayThisYear =
+      today.getMonth() < birth.getMonth() ||
+      (today.getMonth() === birth.getMonth() && today.getDate() < birth.getDate());
+    if (hasNotHadBirthdayThisYear) age -= 1;
+    return age < 0 ? null : age;
   }
 
   async function loadClassBills(classId: string, intake: boolean) {
     const termId = getActiveTermId();
-    if (!termId || !classId) {
+    if (!termId) {
       setClassBills([]);
       return;
     }
 
     const supabase = createClient();
-    const { data } = await supabase
-      .from("class_fee_items")
-      .select("fee_item:fee_items(id, name, amount, is_new_intake_only)")
-      .eq("term_id", termId)
-      .eq("class_id", classId);
+    const classLinkedRows = classId
+      ? (
+          await supabase
+            .from("class_fee_items")
+            .select("fee_item:fee_items(id, name, amount, is_new_intake_only)")
+            .eq("term_id", termId)
+            .eq("class_id", classId)
+        ).data || []
+      : [];
+    const globalNewIntakeRows = intake
+      ? (
+          await supabase
+            .from("fee_items")
+            .select("id, name, amount, is_new_intake_only")
+            .eq("term_id", termId)
+            .eq("is_new_intake_only", true)
+        ).data || []
+      : [];
 
-    const rows =
-      (data || [])
-        .map((row: any) => row.fee_item)
-        .filter(Boolean)
-        .map((item: any) => ({
-          id: item.id as string,
-          name: item.name as string,
-          amount: Number(item.amount || 0),
-          isNewIntakeOnly: Boolean(item.is_new_intake_only),
-        })) || [];
+    const normalizedClass = classLinkedRows
+      .map((row: any) => row.fee_item)
+      .filter(Boolean)
+      .map((item: any) => ({
+        id: item.id as string,
+        name: item.name as string,
+        amount: Number(item.amount || 0),
+        isNewIntakeOnly: Boolean(item.is_new_intake_only),
+      }));
+    const normalizedGlobal = globalNewIntakeRows.map((item: any) => ({
+      id: item.id as string,
+      name: item.name as string,
+      amount: Number(item.amount || 0),
+      isNewIntakeOnly: Boolean(item.is_new_intake_only),
+    }));
 
-    setClassBills(intake ? rows : rows.filter((r) => !r.isNewIntakeOnly));
+    const merged = [...normalizedClass, ...normalizedGlobal].reduce<
+      Array<{ id: string; name: string; amount: number; isNewIntakeOnly: boolean }>
+    >((acc, bill) => {
+      if (!acc.some((x) => x.id === bill.id)) acc.push(bill);
+      return acc;
+    }, []);
+
+    setClassBills(intake ? merged : merged.filter((r) => !r.isNewIntakeOnly));
   }
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -116,17 +144,34 @@ export function RegisterStudentForm({ classes }: RegisterStudentFormProps) {
     setAutoTypeNote(null);
 
     const formData = new FormData(e.currentTarget);
-    const name = formData.get("name") as string;
+    const surname = (formData.get("surname") as string).trim();
+    const firstName = (formData.get("firstName") as string).trim();
+    const middleName = ((formData.get("middleName") as string) || "").trim();
+    const name = [surname, firstName, middleName].filter(Boolean).join(" ");
     const classId = selectedClassId;
-    const guardianName = (formData.get("guardianName") as string) || null;
-    const guardianPhone = (formData.get("guardianPhone") as string) || null;
     const stateOfOrigin = (formData.get("stateOfOrigin") as string) || null;
     const localGovernment = (formData.get("localGovernment") as string) || null;
+    const town = (formData.get("town") as string) || null;
+    const dateOfBirth = (formData.get("dateOfBirth") as string) || null;
+    const ageRaw = Number((formData.get("age") as string) || "");
+    const sex = (formData.get("sex") as string) || null;
+    const religion = (formData.get("religion") as string) || null;
+    const lastSchoolAttended = (formData.get("lastSchoolAttended") as string) || null;
+    const reasonForLeaving = (formData.get("reasonForLeaving") as string) || null;
+    const fatherName = (formData.get("fatherName") as string) || null;
+    const fatherOccupation = (formData.get("fatherOccupation") as string) || null;
+    const fatherOfficeAddress = (formData.get("fatherOfficeAddress") as string) || null;
+    const fatherPhone = (formData.get("fatherPhone") as string) || null;
+    const motherName = (formData.get("motherName") as string) || null;
+    const motherOccupation = (formData.get("motherOccupation") as string) || null;
+    const motherOfficeAddress = (formData.get("motherOfficeAddress") as string) || null;
+    const motherPhone = (formData.get("motherPhone") as string) || null;
+    const residentialAddress = (formData.get("residentialAddress") as string) || null;
     const disabilityNotes = (formData.get("disabilityNotes") as string) || null;
     const hasDisabilityFlag = hasDisability === "yes";
 
-    if (!name || !classId) {
-      setError("Please fill in all required fields");
+    if (!surname || !firstName) {
+      setError("Surname and first name are required.");
       setLoading(false);
       return;
     }
@@ -140,7 +185,6 @@ export function RegisterStudentForm({ classes }: RegisterStudentFormProps) {
 
     const supabase = createClient();
     let imageUrl: string | null = null;
-    let guardianPassportUrl: string | null = null;
 
     // Upload image if provided
     if (imageFile) {
@@ -161,36 +205,32 @@ export function RegisterStudentForm({ classes }: RegisterStudentFormProps) {
       }
     }
 
-    // Upload guardian passport if provided
-    if (guardianPassportFile) {
-      const fileExt = guardianPassportFile.name.split(".").pop();
-      const fileName = `guardian-${Date.now()}.${fileExt}`;
-      const { error: uploadError } = await supabase.storage
-        .from("student-photos")
-        .upload(fileName, guardianPassportFile);
-
-      if (uploadError) {
-        console.log("Guardian passport upload skipped:", uploadError.message);
-      } else {
-        const { data: urlData } = supabase.storage
-          .from("student-photos")
-          .getPublicUrl(fileName);
-        guardianPassportUrl = urlData.publicUrl;
-      }
-    }
-
     // Calculate from selected class + class-bill links
     let totalFee = 0;
     let amountPaid = 0;
     let assignedBills: Array<{ id: string; name: string; amount: number; isNewIntakeOnly: boolean }> = [];
 
-    const { data: classBillData } = await supabase
-      .from("class_fee_items")
-      .select("fee_item:fee_items(id, name, amount, is_new_intake_only)")
-      .eq("term_id", termId)
-      .eq("class_id", classId);
+    const classBillData = classId
+      ? (
+          await supabase
+            .from("class_fee_items")
+            .select("fee_item:fee_items(id, name, amount, is_new_intake_only)")
+            .eq("term_id", termId)
+            .eq("class_id", classId)
+        ).data
+      : [];
+    const globalNewIntakeBills =
+      isNewIntake
+        ? (
+            await supabase
+              .from("fee_items")
+              .select("id, name, amount, is_new_intake_only")
+              .eq("term_id", termId)
+              .eq("is_new_intake_only", true)
+          ).data || []
+        : [];
 
-    let resolvedStudentType: "new_intake" | "returning" = isNewIntake ? "new_intake" : "returning";
+    const resolvedStudentType: "new_intake" | "returning" = isNewIntake ? "new_intake" : "returning";
 
     const { data: currentTerm } = await supabase
       .from("terms")
@@ -214,31 +254,50 @@ export function RegisterStudentForm({ classes }: RegisterStudentFormProps) {
           .ilike("name", name.trim())
           .limit(1);
 
-        if (guardianPhone?.trim()) {
-          duplicateQuery = duplicateQuery.eq("guardian_phone", guardianPhone.trim());
+        if (fatherPhone?.trim()) {
+          duplicateQuery = duplicateQuery.eq("father_phone", fatherPhone.trim());
+        } else if (motherPhone?.trim()) {
+          duplicateQuery = duplicateQuery.eq("mother_phone", motherPhone.trim());
         }
 
         const { data: previousMatch } = await duplicateQuery;
-        if ((previousMatch || []).length > 0) {
-          resolvedStudentType = "returning";
-          setAutoTypeNote("Student matched a previous term record and was marked as returning.");
+        if ((previousMatch || []).length > 0 && isNewIntake) {
+          setAutoTypeNote(
+            "Existing record found in a previous term. New Intake is still applied because you selected it.",
+          );
         }
       }
     }
 
-    assignedBills =
-      (classBillData || [])
-        .map((row: any) => row.fee_item)
-        .filter(Boolean)
-        .map((item: any) => ({
-          id: item.id as string,
-          name: item.name as string,
-          amount: Number(item.amount || 0),
-          isNewIntakeOnly: Boolean(item.is_new_intake_only),
-        }))
-        .filter((b) => (resolvedStudentType === "new_intake" ? true : !b.isNewIntakeOnly)) || [];
+    const normalizedClassBills = (classBillData || [])
+      .map((row: any) => row.fee_item)
+      .filter(Boolean)
+      .map((item: any) => ({
+        id: item.id as string,
+        name: item.name as string,
+        amount: Number(item.amount || 0),
+        isNewIntakeOnly: Boolean(item.is_new_intake_only),
+      }));
+    const normalizedGlobalNewIntakeBills = globalNewIntakeBills.map((item: any) => ({
+      id: item.id as string,
+      name: item.name as string,
+      amount: Number(item.amount || 0),
+      isNewIntakeOnly: Boolean(item.is_new_intake_only),
+    }));
 
-    totalFee = (selectedClass?.school_fee || 0) + assignedBills.reduce((sum, b) => sum + b.amount, 0);
+    assignedBills = [...normalizedClassBills, ...normalizedGlobalNewIntakeBills].reduce<
+      Array<{ id: string; name: string; amount: number; isNewIntakeOnly: boolean }>
+    >((acc, bill) => {
+      if (!acc.some((x) => x.id === bill.id)) acc.push(bill);
+      return acc;
+    }, []);
+    if (resolvedStudentType !== "new_intake") {
+      assignedBills = assignedBills.filter((b) => !b.isNewIntakeOnly);
+    }
+
+    const schoolFee = selectedClass?.school_fee || 0;
+    const uniformFee = requiresUniform ? Number(selectedClass?.uniform_fee || 0) : 0;
+    totalFee = schoolFee + uniformFee + assignedBills.reduce((sum, b) => sum + b.amount, 0);
 
     amountPaid = parseFloat(formData.get("amountPaid") as string) || 0;
 
@@ -246,25 +305,40 @@ export function RegisterStudentForm({ classes }: RegisterStudentFormProps) {
       .from("students")
       .insert({
         name,
+        surname,
+        first_name: firstName,
+        middle_name: middleName || null,
+        date_of_birth: dateOfBirth,
+        age: Number.isNaN(ageRaw) ? calculateAgeFromDob(dateOfBirth || "") : ageRaw,
+        sex,
+        religion,
         student_id: generateStudentId(),
-        class_id: classId,
+        class_id: classId || null,
         image_url: imageUrl,
         student_type: resolvedStudentType,
+        requires_uniform: requiresUniform,
         total_fee: totalFee,
         outstanding_balance: totalFee - amountPaid,
         term_id: termId,
-        guardian_name: guardianName,
-        guardian_phone: guardianPhone,
-        guardian_passport_url: guardianPassportUrl,
         student_passport_url: imageUrl,
         state_of_origin: stateOfOrigin,
         local_government: localGovernment,
+        town,
+        last_school_attended: lastSchoolAttended,
+        reason_for_leaving: reasonForLeaving,
+        father_name: fatherName,
+        father_occupation: fatherOccupation,
+        father_office_address: fatherOfficeAddress,
+        father_phone: fatherPhone,
+        mother_name: motherName,
+        mother_occupation: motherOccupation,
+        mother_office_address: motherOfficeAddress,
+        mother_phone: motherPhone,
+        residential_address: residentialAddress,
         has_disability: hasDisabilityFlag,
         disability_notes: hasDisabilityFlag ? disabilityNotes : null,
       })
       .select();
-
-    console.log(studentData);
 
     if (insertError) {
       setError(insertError.message);
@@ -296,8 +370,19 @@ export function RegisterStudentForm({ classes }: RegisterStudentFormProps) {
             student_id: studentData[0].id,
             bill_template_id: null,
             name: "School Fee",
-            amount: selectedClass?.school_fee || 0,
+            amount: schoolFee,
           },
+          ...(uniformFee > 0
+            ? [
+                {
+                  term_id: termId,
+                  student_id: studentData[0].id,
+                  bill_template_id: null,
+                  name: "School Uniform",
+                  amount: uniformFee,
+                },
+              ]
+            : []),
           ...assignedBills.map((b) => ({
             term_id: termId,
             student_id: studentData[0].id,
@@ -358,17 +443,49 @@ export function RegisterStudentForm({ classes }: RegisterStudentFormProps) {
           </div>
         </Field>
 
-        {/* Name */}
-        <Field>
-          <FieldLabel htmlFor="name">Student Name *</FieldLabel>
-          <Input
-            id="name"
-            name="name"
-            placeholder="Enter full name"
-            required
-            className="min-h-[44px]"
-          />
-        </Field>
+        <div className="rounded-lg border p-4 space-y-4">
+          <p className="text-sm font-semibold">Student Bio Data</p>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <Field>
+              <FieldLabel htmlFor="surname">Surname *</FieldLabel>
+              <Input id="surname" name="surname" required className="min-h-[44px]" />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="firstName">First Name *</FieldLabel>
+              <Input id="firstName" name="firstName" required className="min-h-[44px]" />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="middleName">Middle Name</FieldLabel>
+              <Input id="middleName" name="middleName" className="min-h-[44px]" />
+            </Field>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <Input
+              id="dateOfBirth"
+              name="dateOfBirth"
+              type="date"
+              value={dateOfBirthValue}
+              onChange={(e) => setDateOfBirthValue(e.target.value)}
+              className="min-h-[44px]"
+            />
+            <Input
+              id="age"
+              name="age"
+              type="number"
+              min="0"
+              value={calculateAgeFromDob(dateOfBirthValue) ?? ""}
+              readOnly
+              placeholder="Auto-calculated"
+              className="min-h-[44px] bg-muted"
+            />
+            <Input id="sex" name="sex" placeholder="Sex" className="min-h-[44px]" />
+            <Input id="religion" name="religion" placeholder="Religion" className="min-h-[44px]" />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Input name="lastSchoolAttended" placeholder="Last school attended" className="min-h-[44px]" />
+            <Input name="reasonForLeaving" placeholder="Reason for leaving previous school" className="min-h-[44px]" />
+          </div>
+        </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Field>
@@ -390,6 +507,7 @@ export function RegisterStudentForm({ classes }: RegisterStudentFormProps) {
             />
           </Field>
         </div>
+        <Input id="town" name="town" placeholder="Town" className="min-h-[44px]" />
 
         <Field>
           <FieldLabel>Disability</FieldLabel>
@@ -414,62 +532,9 @@ export function RegisterStudentForm({ classes }: RegisterStudentFormProps) {
           />
         </Field>
 
-        <div className="rounded-lg border p-4 space-y-4">
-          <p className="text-sm font-semibold">Guardian Information</p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Field>
-              <FieldLabel htmlFor="guardianName">Guardian Name</FieldLabel>
-              <Input
-                id="guardianName"
-                name="guardianName"
-                placeholder="Enter guardian full name"
-                className="min-h-[44px]"
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="guardianPhone">Guardian Phone</FieldLabel>
-              <Input
-                id="guardianPhone"
-                name="guardianPhone"
-                placeholder="e.g., 08012345678"
-                className="min-h-[44px]"
-              />
-            </Field>
-          </div>
-
-          <Field>
-            <FieldLabel>Guardian Passport</FieldLabel>
-            <div className="flex items-center gap-4">
-              <div className="w-20 h-20 rounded-full bg-muted flex items-center justify-center overflow-hidden">
-                {guardianPreview ? (
-                  <img
-                    src={guardianPreview}
-                    alt="Guardian preview"
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <User className="h-8 w-8 text-muted-foreground" />
-                )}
-              </div>
-              <label className="cursor-pointer">
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleGuardianPassportChange}
-                  className="hidden"
-                />
-                <div className="flex items-center gap-2 px-4 py-2 border rounded-lg hover:bg-secondary transition-colors min-h-[44px]">
-                  <Upload className="h-4 w-4" />
-                  <span className="text-sm">Upload Guardian Passport</span>
-                </div>
-              </label>
-            </div>
-          </Field>
-        </div>
-
         {/* Class */}
         <Field>
-          <FieldLabel>Class *</FieldLabel>
+          <FieldLabel>Class (Optional)</FieldLabel>
           <Select
             value={selectedClassId}
             onValueChange={(value) => {
@@ -478,7 +543,7 @@ export function RegisterStudentForm({ classes }: RegisterStudentFormProps) {
             }}
           >
             <SelectTrigger className="min-h-[44px]">
-              <SelectValue placeholder="Select a class" />
+              <SelectValue placeholder="Select a class (optional)" />
             </SelectTrigger>
             <SelectContent>
               {classes.map((cls) => (
@@ -489,6 +554,17 @@ export function RegisterStudentForm({ classes }: RegisterStudentFormProps) {
             </SelectContent>
           </Select>
         </Field>
+        {selectedClass && (
+          <Field>
+            <div className="flex items-center justify-between">
+              <div>
+                <FieldLabel className="mb-0">Needs Uniform</FieldLabel>
+                <p className="text-sm text-muted-foreground">Apply class uniform fee to this student.</p>
+              </div>
+              <Switch checked={requiresUniform} onCheckedChange={setRequiresUniform} />
+            </div>
+          </Field>
+        )}
 
         {/* Registration Type */}
         <Field>
@@ -521,6 +597,12 @@ export function RegisterStudentForm({ classes }: RegisterStudentFormProps) {
                 <span>School Fee</span>
                 <span>{formatCurrency(selectedClass.school_fee || 0)}</span>
               </div>
+              {requiresUniform ? (
+                <div className="flex items-center justify-between text-sm">
+                  <span>School Uniform</span>
+                  <span>{formatCurrency(selectedClass.uniform_fee || 0)}</span>
+                </div>
+              ) : null}
               {classBills.map((bill) => (
                 <div key={bill.id} className="flex items-center justify-between text-sm">
                   <span>
@@ -537,6 +619,7 @@ export function RegisterStudentForm({ classes }: RegisterStudentFormProps) {
                 <span>
                   {formatCurrency(
                     (selectedClass.school_fee || 0) +
+                      (requiresUniform ? selectedClass.uniform_fee || 0 : 0) +
                       classBills.reduce((sum, b) => sum + b.amount, 0),
                   )}
                 </span>
@@ -544,6 +627,20 @@ export function RegisterStudentForm({ classes }: RegisterStudentFormProps) {
             </CardContent>
           </Card>
         )}
+        <div className="rounded-lg border p-4 space-y-4">
+          <p className="text-sm font-semibold">Parent Details</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Input name="fatherName" placeholder="Father's Name" className="min-h-[44px]" />
+            <Input name="fatherPhone" placeholder="Father's Phone Number" className="min-h-[44px]" />
+            <Input name="fatherOccupation" placeholder="Father's Occupation" className="min-h-[44px]" />
+            <Input name="fatherOfficeAddress" placeholder="Father's Office/Business Address" className="min-h-[44px]" />
+            <Input name="motherName" placeholder="Mother's Name" className="min-h-[44px]" />
+            <Input name="motherPhone" placeholder="Mother's Phone Number" className="min-h-[44px]" />
+            <Input name="motherOccupation" placeholder="Mother's Occupation" className="min-h-[44px]" />
+            <Input name="motherOfficeAddress" placeholder="Mother's Office/Business Address" className="min-h-[44px]" />
+          </div>
+          <Input name="residentialAddress" placeholder="Current Residential Address" className="min-h-[44px]" />
+        </div>
 
         <Field>
           <FieldLabel htmlFor="amountPaid">Amount Paid Now (NGN)</FieldLabel>

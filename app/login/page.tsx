@@ -58,7 +58,8 @@ export default function LoginPage() {
         return;
       }
 
-      router.push("/select-session");
+      router.replace("/select-session");
+      router.refresh();
     } finally {
       setLoading(false);
     }

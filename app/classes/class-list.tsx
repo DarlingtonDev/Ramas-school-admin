@@ -7,6 +7,7 @@ import type { Class } from "@/lib/types";
 import { getActiveTermId } from "@/lib/session/get-active-term-id";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
 import { Pencil, Trash2, Check, X, GraduationCap } from "lucide-react";
 import {
   AlertDialog,
@@ -34,12 +35,16 @@ export function ClassList({ classes, billLinks }: ClassListProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [editPrice, setEditPrice] = useState("");
+  const [editUniformFee, setEditUniformFee] = useState("");
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat("en-NG", {
       style: "currency",
       currency: "NGN",
-      minimumFractionDigits: 0,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
     }).format(amount);
   };
 
@@ -47,6 +52,7 @@ export function ClassList({ classes, billLinks }: ClassListProps) {
     setEditingId(cls.id);
     setEditName(cls.name);
     setEditPrice(cls.school_fee.toString());
+    setEditUniformFee((cls.uniform_fee || 0).toString());
   }
 
   function getClassBillsTotal(classId: string) {
@@ -59,30 +65,48 @@ export function ClassList({ classes, billLinks }: ClassListProps) {
     setEditingId(null);
     setEditName("");
     setEditPrice("");
+    setEditUniformFee("");
   }
 
   async function saveEdit(id: string) {
+    setSavingId(id);
     const supabase = createClient();
     const termId = getActiveTermId();
-    if (!termId) return;
-    const { data, error } = await supabase
-      .from("classes")
-      .update({
-        name: editName,
-        school_fee: parseFloat(editPrice),
-      })
-      .eq("id", id)
-      .eq("term_id", termId);
-    cancelEdit();
-    router.refresh();
+    if (!termId) {
+      setSavingId(null);
+      return;
+    }
+    try {
+      await supabase
+        .from("classes")
+        .update({
+          name: editName,
+          school_fee: parseFloat(editPrice),
+          uniform_fee: parseFloat(editUniformFee || "0"),
+        })
+        .eq("id", id)
+        .eq("term_id", termId);
+      cancelEdit();
+      router.refresh();
+    } finally {
+      setSavingId(null);
+    }
   }
 
   async function deleteClass(id: string) {
+    setDeletingId(id);
     const supabase = createClient();
     const termId = getActiveTermId();
-    if (!termId) return;
-    await supabase.from("classes").delete().eq("id", id).eq("term_id", termId);
-    router.refresh();
+    if (!termId) {
+      setDeletingId(null);
+      return;
+    }
+    try {
+      await supabase.from("classes").delete().eq("id", id).eq("term_id", termId);
+      router.refresh();
+    } finally {
+      setDeletingId(null);
+    }
   }
 
   if (classes.length === 0) {
@@ -102,6 +126,7 @@ export function ClassList({ classes, billLinks }: ClassListProps) {
           <tr>
             <th className="text-left px-3 py-2">Class</th>
             <th className="text-left px-3 py-2">School Fee</th>
+            <th className="text-left px-3 py-2">Uniform Fee</th>
             <th className="text-left px-3 py-2">Bills Total</th>
             <th className="text-right px-3 py-2">Total</th>
             <th className="text-right px-3 py-2">Actions</th>
@@ -129,6 +154,15 @@ export function ClassList({ classes, billLinks }: ClassListProps) {
                       placeholder="School fee"
                     />
                   </td>
+                  <td className="px-3 py-2">
+                    <Input
+                      value={editUniformFee}
+                      onChange={(e) => setEditUniformFee(e.target.value)}
+                      type="number"
+                      className="min-h-[40px]"
+                      placeholder="Uniform fee"
+                    />
+                  </td>
                   <td className="px-3 py-2 text-muted-foreground">
                     {formatCurrency(getClassBillsTotal(cls.id))}
                   </td>
@@ -142,8 +176,9 @@ export function ClassList({ classes, billLinks }: ClassListProps) {
                         variant="ghost"
                         onClick={() => saveEdit(cls.id)}
                         className="h-9 w-9 text-accent"
+                        disabled={savingId === cls.id}
                       >
-                        <Check className="h-4 w-4" />
+                        {savingId === cls.id ? <Spinner className="h-4 w-4" /> : <Check className="h-4 w-4" />}
                       </Button>
                       <Button
                         size="icon"
@@ -163,6 +198,9 @@ export function ClassList({ classes, billLinks }: ClassListProps) {
                     {formatCurrency(cls.school_fee || 0)}
                   </td>
                   <td className="px-3 py-2 text-muted-foreground">
+                    {formatCurrency(cls.uniform_fee || 0)}
+                  </td>
+                  <td className="px-3 py-2 text-muted-foreground">
                     {formatCurrency(getClassBillsTotal(cls.id))}
                   </td>
                   <td className="px-3 py-2 text-right font-semibold">
@@ -175,6 +213,7 @@ export function ClassList({ classes, billLinks }: ClassListProps) {
                         variant="ghost"
                         onClick={() => startEdit(cls)}
                         className="h-9 w-9"
+                        disabled={deletingId === cls.id}
                       >
                         <Pencil className="h-4 w-4" />
                       </Button>
@@ -202,7 +241,9 @@ export function ClassList({ classes, billLinks }: ClassListProps) {
                             <AlertDialogAction
                               onClick={() => deleteClass(cls.id)}
                               className="min-h-[44px] bg-destructive text-white hover:bg-destructive/90"
+                              disabled={deletingId === cls.id}
                             >
+                              {deletingId === cls.id ? <Spinner className="mr-2" /> : null}
                               Delete
                             </AlertDialogAction>
                           </AlertDialogFooter>
